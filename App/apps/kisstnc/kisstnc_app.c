@@ -648,6 +648,30 @@ static void listen(void){
     adcRestore();
 }
 
+/* startup screen: draw the TNC face without claiming the serial port, so
+ * K5Viewer stays unlocked (UV Studio can capture the screen); a key starts
+ * the TNC. EXIT quits here. */
+__attribute__((noinline))
+static void standby(void){
+    const app_api_t *A=g.A;
+    char t[TEXT_MAX];
+    draw();
+    A->print_normal(T(t,T_STBY),0,0,3);
+    A->blit_full();
+    uint8_t prev=A->get_key();
+    while(!g.quit){
+        uint8_t k=A->get_key();
+        if(k!=APP_KEY_INVALID && k!=prev){
+            prev=k;
+            if(k==APP_KEY_EXIT) g.quit=true;
+            break;
+        }
+        prev=k;
+        A->delay_ms(20);
+        A->viewer_update();
+    }
+}
+
 __attribute__((section(".text.entry"),used))
 void app_main(const app_api_t *api){
     frame_t rxq[RXQ];           /* on the stack: the 4 KiB overlay also holds .bss */
@@ -667,10 +691,12 @@ void app_main(const app_api_t *api){
     api->audio_path(g.spk);
     api->set_af(APP_AF_FM);
     api->delay_ms(50);
-    usbState();
-    g.nTo=g.nOv=g.nRe=0;        /* count from launch, not the first claim */
-
-    listen();
+    standby();
+    if(!g.quit){
+        usbState();
+        g.nTo=g.nOv=g.nRe=0;        /* count from launch, not the first claim */
+        listen();
+    }
 
     DAC_CR=savedDac; DAC_DHR12R1=savedDhr; RCC_APBENR1=savedRcc; GPIOA_MODER=savedModer;
     api->set_af(APP_AF_MUTE);

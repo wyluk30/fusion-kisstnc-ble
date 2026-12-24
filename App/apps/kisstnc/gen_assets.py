@@ -21,6 +21,7 @@ def cos_table(f):
 
 a = Assets("KISSTNC")
 a.text("T_TITLE", "KISS TNC")
+a.text("T_STBY", "press key to start")
 # status capsule, by state: transmitting, RX only, host connected, none
 a.table("T_CAPS", ["TX", "RX ONLY", "KPLUG", "NO PORT"])
 a.text("T_RX", "RX ")

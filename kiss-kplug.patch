@@ -19,7 +19,7 @@ index 707dcff..fae5077 100755
  APP_VMA=${APP_VMA:-0x20000280}      # pinned overlay VMA (Core/py32f071xb.ld)
  OUT="${APP_NAME// /}"               # blob basename ("Broadcast FM" -> BroadcastFM)
 diff --git a/App/apps/kisstnc/gen_assets.py b/App/apps/kisstnc/gen_assets.py
-index f2275ec..473e411 100755
+index f2275ec..a1c8315 100755
 --- a/App/apps/kisstnc/gen_assets.py
 +++ b/App/apps/kisstnc/gen_assets.py
 @@ -1,4 +1,8 @@
@@ -31,9 +31,11 @@ index f2275ec..473e411 100755
  # KISS TNC read-only assets: the demodulator's initial state and cosine tables,
  # as APRS RX builds them (keep the two in step), and the screen texts.
  #
-@@ -18,7 +22,7 @@ def cos_table(f):
+@@ -17,8 +21,9 @@ def cos_table(f):
+ 
  a = Assets("KISSTNC")
  a.text("T_TITLE", "KISS TNC")
++a.text("T_STBY", "press key to start")
  # status capsule, by state: transmitting, RX only, host connected, none
 -a.table("T_CAPS", ["TX", "RX ONLY", "USB", "NO USB"])
 +a.table("T_CAPS", ["TX", "RX ONLY", "KPLUG", "NO PORT"])
@@ -41,7 +43,7 @@ index f2275ec..473e411 100755
  a.text("T_TXN", "  TX ")
  a.text("T_DROP", "  lost ")
 diff --git a/App/apps/kisstnc/kisstnc_app.c b/App/apps/kisstnc/kisstnc_app.c
-index b6642a7..10e8c85 100644
+index b6642a7..feb8f2a 100644
 --- a/App/apps/kisstnc/kisstnc_app.c
 +++ b/App/apps/kisstnc/kisstnc_app.c
 @@ -5,6 +5,9 @@
@@ -222,3 +224,51 @@ index b6642a7..10e8c85 100644
   * The frame is in the assets (APZK1, NOCALL as the source, UI, the info
   * field); the MyCall callsign replaces NOCALL only when it is a valid AX.25
   * source, 1-6 letters or digits, as the APRS encoders require: F4XXX/P or a
+@@ -630,6 +648,30 @@ static void listen(void){
+     adcRestore();
+ }
+ 
++/* startup screen: draw the TNC face without claiming the serial port, so
++ * K5Viewer stays unlocked (UV Studio can capture the screen); a key starts
++ * the TNC. EXIT quits here. */
++__attribute__((noinline))
++static void standby(void){
++    const app_api_t *A=g.A;
++    char t[TEXT_MAX];
++    draw();
++    A->print_normal(T(t,T_STBY),0,0,3);
++    A->blit_full();
++    uint8_t prev=A->get_key();
++    while(!g.quit){
++        uint8_t k=A->get_key();
++        if(k!=APP_KEY_INVALID && k!=prev){
++            prev=k;
++            if(k==APP_KEY_EXIT) g.quit=true;
++            break;
++        }
++        prev=k;
++        A->delay_ms(20);
++        A->viewer_update();
++    }
++}
++
+ __attribute__((section(".text.entry"),used))
+ void app_main(const app_api_t *api){
+     frame_t rxq[RXQ];           /* on the stack: the 4 KiB overlay also holds .bss */
+@@ -649,10 +691,12 @@ void app_main(const app_api_t *api){
+     api->audio_path(g.spk);
+     api->set_af(APP_AF_FM);
+     api->delay_ms(50);
+-    usbState();
+-    g.nTo=g.nOv=g.nRe=0;        /* count from launch, not the first claim */
+-
+-    listen();
++    standby();
++    if(!g.quit){
++        usbState();
++        g.nTo=g.nOv=g.nRe=0;        /* count from launch, not the first claim */
++        listen();
++    }
+ 
+     DAC_CR=savedDac; DAC_DHR12R1=savedDhr; RCC_APBENR1=savedRcc; GPIOA_MODER=savedModer;
+     api->set_af(APP_AF_MUTE);

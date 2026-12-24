@@ -23,6 +23,9 @@ Copyright 2026 BG7LNO (https://github.com/wyluk30):
     cannot report a lost lap
   - status capsules changed from USB / NO USB to KPLUG / NO PORT
   - app name and version changed from "KISS TNC" 1.1 to "KISS TNC BLE" 1.0
+  - startup standby screen: the TNC screen is shown before the serial port is
+    claimed, with "press key to start"; the first key (except EXIT) claims the
+    K-plug and starts the TNC (keeps K5Viewer unlocked while waiting)
 
 RX, TX, KISS parsing and the key handling are unchanged.
 

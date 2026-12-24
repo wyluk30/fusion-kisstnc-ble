@@ -14,11 +14,13 @@ Denoyer F4WAT and Armel F4HWN, Apache-2.0 (see `LICENSE` and `NOTICE`).
 ## Status
 
 - Overlay app header: name `KISS TNC BLE`, version `1.0`, header version 2,
-  ABI 1, API level 3, capability `SERIAL`, 4075 bytes (2 pool pages:
-  code 3672 B, assets 339 B), sha256
-  `01bdf59be697f04a766109872ee74112512f8b7fd57a44fd26bd69996b2f6e64`.
+  ABI 1, API level 3, capability `SERIAL`, 4198 bytes (2 pool pages:
+  code 3776 B, assets 358 B), sha256
+  `52ef148e647d368aaca17f7ec75bec29eec58a9bdae6e22866eade1b1859bec2`.
 - Tested on UV-K1 with F4HWN v8.0.0 (local Chinese-menu build, unchanged TNC
-  code) and a `BF_Writer_DA8C` adapter.
+  code) and a `BF_Writer_DA8C` adapter: startup screen, press-any-key start
+  and transmit path. RX over the air was not tested on the radio; the RX
+  demodulator and RX path are unchanged from KISS TNC 1.1.
 - `APP_SERIAL_KPLUG` and the K-plug serial API are already present in the
   F4HWN v8.0.0 `App/apps/app_api.h`; only the build above has been tested.
 - Coexists with the official `KISS TNC` 1.1 (USB) app: different name and
@@ -32,6 +34,7 @@ Denoyer F4WAT and Armel F4HWN, Apache-2.0 (see `LICENSE` and `NOTICE`).
 | Host present | `APP_SERIAL_HOST` (DTR) | `APP_SERIAL_OK` (K-plug has no DTR; the port is claimed) |
 | Status capsule | `USB` / `NO USB` | `KPLUG` / `NO PORT` |
 | Receive poll (10 ms) | one 16-byte read | up to 4 x 32-byte reads, stops on a short read (the K-plug 256-byte ring cannot report a lost lap) |
+| Startup | starts the TNC at once | shows the TNC screen (`NO PORT`) with `press key to start`; any key except EXIT starts the TNC and claims the K-plug. The serial port is not claimed while waiting, so the firmware does not lock K5Viewer and UV Studio can still mirror/capture the screen |
 | Name / version | `KISS TNC` / `1.1` | `KISS TNC BLE` / `1.0` |
 
 RX/TX demodulator and modulator, KISS parsing (data, TXDELAY, P) and the keys
@@ -55,6 +58,9 @@ Requirements: `arm-none-eabi-gcc` (13.3 used here) and Python 3.
   (Apps > Install a `.app`) or `App/apps/install_app.py`.
 - VFO on the APRS frequency (e.g. 144.640 MHz in Region 3, check local band
   plan), FM. Launch **KISS TNC BLE** from the Apps menu.
+- On start the app shows the TNC screen with the capsule `NO PORT` and
+  `press key to start`. Press any key except `EXIT` to start the TNC (the
+  capsule then shows `KPLUG` when the K-plug port is claimed; `EXIT` quits).
 - Power the BLE adapter, plug it into the K-plug, and connect from the client.
 
 Adapter notes (`BF_Writer_DA8C`): BLE service `FF00`, `FF02`
