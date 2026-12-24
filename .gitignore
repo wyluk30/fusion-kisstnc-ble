@@ -1,0 +1,7 @@
+*.app
+*.bin
+*.elf
+*.map
+*_assets.h
+__pycache__/
+*.pyc

@@ -1,0 +1,224 @@
+diff --git a/App/apps/kisstnc/build.sh b/App/apps/kisstnc/build.sh
+index 707dcff..fae5077 100755
+--- a/App/apps/kisstnc/build.sh
++++ b/App/apps/kisstnc/build.sh
+@@ -4,11 +4,13 @@
+ # derived from the directory name; only APP_NAME - the human label baked into
+ # the 64-byte blob header - is per-app. The .app file is named after it (spaces
+ # stripped), so "Broadcast FM" -> BroadcastFM.app.
++# Modified 2026 by BG7LNO (https://github.com/wyluk30): builds the KISS TNC BLE
++# 1.0 K-plug edition derived from KISS TNC 1.1 (F4WAT / F4HWN, Apache-2.0).
+ set -euo pipefail
+ 
+ APP="$(basename "$PWD")"            # breakout, foxhunt, beacon, fm, ...
+-APP_NAME="KISS TNC"                # <-- the only per-app line
+-APP_VER="1.1"
++APP_NAME="KISS TNC BLE"            # <-- the only per-app line
++APP_VER="1.0"
+ APP_API_MIN=3
+ APP_VMA=${APP_VMA:-0x20000280}      # pinned overlay VMA (Core/py32f071xb.ld)
+ OUT="${APP_NAME// /}"               # blob basename ("Broadcast FM" -> BroadcastFM)
+diff --git a/App/apps/kisstnc/gen_assets.py b/App/apps/kisstnc/gen_assets.py
+index f2275ec..473e411 100755
+--- a/App/apps/kisstnc/gen_assets.py
++++ b/App/apps/kisstnc/gen_assets.py
+@@ -1,4 +1,8 @@
+ #!/usr/bin/env python3
++# Modified 2026 by BG7LNO (https://github.com/wyluk30) for KISS TNC BLE:
++# KPLUG / NO PORT status capsules instead of USB / NO USB.
++# Derived from KISS TNC 1.1, Copyright 2026 Johan Denoyer F4WAT and Armel F4HWN,
++# licensed under the Apache License, Version 2.0 (see LICENSE).
+ # KISS TNC read-only assets: the demodulator's initial state and cosine tables,
+ # as APRS RX builds them (keep the two in step), and the screen texts.
+ #
+@@ -18,7 +22,7 @@ def cos_table(f):
+ a = Assets("KISSTNC")
+ a.text("T_TITLE", "KISS TNC")
+ # status capsule, by state: transmitting, RX only, host connected, none
+-a.table("T_CAPS", ["TX", "RX ONLY", "USB", "NO USB"])
++a.table("T_CAPS", ["TX", "RX ONLY", "KPLUG", "NO PORT"])
+ a.text("T_RX", "RX ")
+ a.text("T_TXN", "  TX ")
+ a.text("T_DROP", "  lost ")
+diff --git a/App/apps/kisstnc/kisstnc_app.c b/App/apps/kisstnc/kisstnc_app.c
+index b6642a7..10e8c85 100644
+--- a/App/apps/kisstnc/kisstnc_app.c
++++ b/App/apps/kisstnc/kisstnc_app.c
+@@ -5,6 +5,9 @@
+  * Copyright 2026 Armel F4HWN
+  * https://github.com/armel
+  *
++ * K-plug / BLE edition changes, Copyright 2026 BG7LNO
++ * https://github.com/wyluk30
++ *
+  * Licensed under the Apache License, Version 2.0 (the "License");
+  * you may not use this file except in compliance with the License.
+  * You may obtain a copy of the License at
+@@ -19,33 +22,39 @@
+  */
+ 
+ /*
+- * KISS TNC - the radio as the TNC of APRSdroid (or any KISS client) over the
+- * USB serial port (API level 3, serial_*): Bell 202 AFSK 1200 bauds on the
+- * VFO, KISS over USB. See README.md.
++ * KISS TNC (K-plug BLE edition) - the radio as the TNC of a KISS client over
++ * the K-head UART (API level 3, APP_SERIAL_KPLUG, 38400): Bell 202 AFSK
++ * 1200 bauds on the VFO, KISS over a BLE serial bridge (BF_Writer K-head
++ * adapter or any transparent 38400 adapter) plugged in the K-plug. See
++ * README.md.
++ *
++ * Fork of KISS TNC 1.1 (F4WAT / F4HWN): the K-plug port replaces the USB-C CDC
++ * port, the receive poll drains the whole 256-byte DMA ring before it can lap
++ * (the K-plug cannot report a lost lap), and the status capsule shows
++ * KPLUG / NO PORT instead of USB / NO USB (the K-plug has no DTR-like state:
++ * APP_SERIAL_OK means the port was claimed). The K-plug has no link events,
++ * so the "to/ov/re" line never shows.
+  *
+  * RX: the APRS RX demodulator, unchanged (PA4 sampled at 9.6 kHz, band-pass,
+  * 1200/2200 Hz correlators, AGC, 3 slicers with their DPLL, NRZI, HDLC, FCS;
+  * aprsrx/test/model_rx.py is the reference). Every good AX.25 frame (FCS
+  * checked, then stripped; the same frame from another slicer dropped) is queued
+  * and sent as a KISS data frame in the next housekeeping slot, never inside the
+- * sampling loop (the USB send waits for the transfer).
++ * sampling loop (the UART send waits for the transfer).
+  *
+- * TX: KISS bytes are read from USB every 10 ms inside the sampling loop (the
+- * receive ring holds 256 bytes). A complete data frame waits until no slicer is
+- * inside a preamble or a frame (DCD), then is sent with p-persistence: the APRS
+- * TX modulator (BK4829 tone generator, 1200 / 2200 Hz switched at each NRZI
+- * transition, bits timed from SysTick), TXDELAY flags, the frame bit-stuffed
+- * with its FCS, tail flags. KISS TXDELAY and P are honoured; the other
+- * parameters are accepted and ignored.
++ * TX: KISS bytes are read from the K-plug every 10 ms inside the sampling loop
++ * (the receive ring holds 256 bytes; at 38400 baud up to 128 bytes arrive per
++ * 10 ms, so the poll reads until the ring is empty, at most 4 rounds). A
++ * complete data frame waits until no slicer is inside a preamble or a frame
++ * (DCD), then is sent with p-persistence: the APRS TX modulator (BK4829 tone
++ * generator, 1200 / 2200 Hz switched at each NRZI transition, bits timed from
++ * SysTick), TXDELAY flags, the frame bit-stuffed with its FCS, tail flags.
++ * KISS TXDELAY and P are honoured; the other parameters are accepted and
++ * ignored.
+  *
+- * USB link events, counted on screen (line 5) to tell why a link stops:
+- * "to" writes the host did not take within 50 ms (data dropped, link kept),
+- * "ov" receive ring lapped (host data lost), "re" the host enumerated the
+- * radio again (a USB reset: RF on the cable, or the cable replugged).
+- *
+- * Keys: 1 speaker on/off (saved) · 2 send a test frame to the host over USB
+- * (checks the link without RF) · 3 RX only: frames from the host are dropped,
+- * never transmitted (not saved) · EXIT quit.
++ * Keys: 1 speaker on/off (saved) · 2 send a test frame to the host over the
++ * K-plug (checks the link without RF) · 3 RX only: frames from the host are
++ * dropped, never transmitted (not saved) · EXIT quit.
+  */
+ 
+ #include <stdint.h>
+@@ -96,7 +105,7 @@ static inline volatile uint32_t *hw(uint32_t a){
+ #define CYC_PER_SAMPLE (48000000u / FS)            /* 5000 */
+ #define CYC_PER_BIT    (48000000u / 1200u)         /* 40000: exact */
+ #define HOUSE_EVERY    480u    /* samples between housekeeping slots (50 ms)      */
+-#define SERIAL_EVERY   96u     /* samples between USB reads (10 ms)               */
++#define SERIAL_EVERY   96u     /* samples between K-plug reads (10 ms)            */
+ #define BUSY_MAX       60u     /* serve housekeeping anyway after 3 s busy        */
+ #define DRAW_SLOTS     20u     /* redraw every second                             */
+ #define DUP_MS         1000u   /* the same frame from another slicer              */
+@@ -137,6 +146,7 @@ static inline volatile uint32_t *hw(uint32_t a){
+ #define TXDELAY_DEF 40u    /* flags before the frame: 267 ms (APRS TX)   */
+ #define TAIL_FLAGS  3u
+ #define P_DEF       63u    /* KISS default persistence: 1 chance in 4 per slot */
++#define KISS_PORT   APP_SERIAL_KPLUG  /* K-head UART (BLE serial bridge), 38400 */
+ 
+ typedef struct { uint16_t len; uint8_t buf[FRAME_MAX]; } frame_t;
+ 
+@@ -173,7 +183,7 @@ static struct {
+     uint8_t  space, ones;              /* modulator: tone, 1 run (bit stuffing)   */
+     bool     quit, host, txReady, kIn, kEsc, redraw, sending, rxOnly;
+     uint16_t kLen, nRx, nTx, nLost;
+-    uint16_t nTo, nOv, nRe;            /* USB link events (serial_ctl)            */
++    uint16_t nTo, nOv, nRe;            /* link events (USB-only: 0 on K-plug)     */
+     int16_t  rssi;
+     uint16_t dupLen;                   /* the last frame accepted: length, FCS, time */
+     uint8_t  dupF0, dupF1;
+@@ -250,19 +260,20 @@ static uint16_t adcRead(void){
+     return (uint16_t)(ADC_DR&0x0FFFu);
+ }
+ 
+-/* ---- USB link state: host present, and the events since the last call ---- */
++/* ---- K-plug link state: the port is claimed (there is no DTR on the K-plug;
++ * the USB-only event bits never occur here, so nTo/nOv/nRe stay 0) ---- */
+ static void usbState(void){
+-    uint8_t st=g.A->serial_ctl(APP_SERIAL_USB,0);
+-    g.host=(st&APP_SERIAL_HOST)!=0;
++    uint8_t st=g.A->serial_ctl(KISS_PORT,38400u);
++    g.host=(st&APP_SERIAL_OK)!=0;
+     if(st&APP_SERIAL_TIMEOUT) g.nTo++;
+     if(st&APP_SERIAL_LOST)    g.nOv++;
+     if(st&APP_SERIAL_ENUM)    g.nRe++;
+     if(st&(APP_SERIAL_TIMEOUT|APP_SERIAL_LOST|APP_SERIAL_ENUM)) g.redraw=true;
+ }
+ 
+-/* ---- KISS out: one data frame, escaped, in 64-byte USB writes. A write the
+- * host does not take ends the frame there: the next one starts with FEND, so
+- * the host drops the cut frame and resyncs. ---- */
++/* ---- KISS out: one data frame, escaped, in 64-byte K-plug writes. A write
++ * that times out ends the frame there: the next one starts with FEND, so the
++ * host drops the cut frame and resyncs. ---- */
+ static void kissSend(const uint8_t *f,uint16_t n){
+     const app_api_t *A=g.A;
+     uint8_t out[64];
+@@ -270,7 +281,7 @@ static void kissSend(const uint8_t *f,uint16_t n){
+     out[k++]=FEND; out[k++]=K_DATA;
+     for(uint16_t i=0;i<=n;i++){
+         if(k>=sizeof(out)-2u){
+-            if(!A->serial_write(APP_SERIAL_USB,out,k)){ usbState(); return; }
++            if(!A->serial_write(KISS_PORT,out,k)){ usbState(); return; }
+             k=0;
+         }
+         if(i==n){ out[k++]=FEND; break; }
+@@ -279,7 +290,7 @@ static void kissSend(const uint8_t *f,uint16_t n){
+         else if(b==FESC){ out[k++]=FESC; b=TFESC; }
+         out[k++]=b;
+     }
+-    if(!A->serial_write(APP_SERIAL_USB,out,k)) usbState();
++    if(!A->serial_write(KISS_PORT,out,k)) usbState();
+ }
+ 
+ /* ---- KISS in: bytes from the host into g.tx (command byte first); a data
+@@ -307,9 +318,16 @@ static void kissByte(uint8_t b){
+     g.tx[g.kLen++]=b;
+ }
+ static void kissPoll(void){
+-    uint8_t buf[16];
+-    uint16_t n=g.A->serial_read(APP_SERIAL_USB,buf,sizeof buf);
+-    for(uint16_t i=0;i<n;i++) kissByte(buf[i]);
++    /* 38400 baud: up to 38 bytes per 10 ms; drain the 256-byte DMA ring before
++     * it can lap (the K-plug cannot report a lost lap). 32 bytes x 4 rounds =
++     * 128 bytes per slot, ~3.3x the line rate; stops on a short read. */
++    uint8_t buf[32];
++    for(uint8_t r=0;r<4u;r++){
++        uint16_t n=g.A->serial_read(KISS_PORT,buf,sizeof buf);
++        if(!n) break;
++        for(uint16_t i=0;i<n;i++) kissByte(buf[i]);
++        if(n<(uint16_t)sizeof buf) break;
++    }
+ }
+ 
+ /* CRC-16/X.25 (the AX.25 FCS), one byte: shared by the receiver and the sender. */
+@@ -502,7 +520,7 @@ static void draw(void){
+     A->display_clear();
+     A->status_clear();
+     A->print_inverse(T(t,T_TITLE),2,0,true,true,34);
+-    /* one capsule: TX, RX ONLY, USB or NO USB, 4 px per character */
++    /* one capsule: TX, RX ONLY, KPLUG or NO PORT, 4 px per character */
+     { uint8_t k=g.sending?0u:g.rxOnly?1u:g.host?2u:3u, w=0;
+       T(t,(uint16_t)(T_CAPS+k*T_CAPS_STRIDE));
+       while(t[w]) w++;
+@@ -536,7 +554,7 @@ static void draw(void){
+     A->blit_full();
+ }
+ 
+-/* ---- a test frame to the host (key 2): checks the USB link without RF.
++/* ---- a test frame to the host (key 2): checks the K-plug link without RF.
+  * The frame is in the assets (APZK1, NOCALL as the source, UI, the info
+  * field); the MyCall callsign replaces NOCALL only when it is a valid AX.25
+  * source, 1-6 letters or digits, as the APRS encoders require: F4XXX/P or a

@@ -1,0 +1,29 @@
+KISS TNC BLE 1.0
+================
+
+Derived from KISS TNC 1.1 (App/apps/kisstnc) in the F4HWN firmware project:
+  https://github.com/armel/uv-k1-k5v3-firmware-custom
+
+Original work:
+  kisstnc_app.c      Copyright 2026 Johan Denoyer F4WAT (https://github.com/jdenoy)
+                     Demodulator and modulator Copyright 2026 Armel F4HWN (https://github.com/armel)
+  build.sh, gen_assets.py
+                     Part of the F4HWN firmware project (Armel F4HWN and contributors)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Modifications for the K-plug / BLE edition,
+Copyright 2026 BG7LNO (https://github.com/wyluk30):
+
+  - serial port switched from APP_SERIAL_USB to APP_SERIAL_KPLUG at 38400 baud
+  - presence check switched from APP_SERIAL_HOST (DTR) to APP_SERIAL_OK
+    (the K-plug has no DTR-like state)
+  - receive poll drains the 256-byte K-plug ring (up to 4 x 32-byte reads
+    per 10 ms) instead of one 16-byte read per 10 ms, because the K-plug ring
+    cannot report a lost lap
+  - status capsules changed from USB / NO USB to KPLUG / NO PORT
+  - app name and version changed from "KISS TNC" 1.1 to "KISS TNC BLE" 1.0
+
+RX, TX, KISS parsing and the key handling are unchanged.
+
+This modified work is distributed under the Apache License, Version 2.0.
