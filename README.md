@@ -1,15 +1,17 @@
 # KISS TNC BLE
 
-KISS TNC for the **K-plug** of the Quansheng UV-K1 / UV-K5 V3 running F4HWN
-firmware: the radio acts as a KISS TNC over the 3.3 V TTL programming UART
-(`APP_SERIAL_KPLUG`, 38400 8N1) instead of the USB-C CDC port. With a
-transparent BLE serial adapter on the K-plug (e.g. Baofeng `BF_Writer_DA8C`)
-the radio becomes a wireless KISS TNC for any client that can talk to that
-adapter.
+**English** | [简体中文](README.zh-CN.md)
 
-Derived from **KISS TNC 1.1** (`App/apps/kisstnc`) of the
-[F4HWN firmware](https://github.com/armel/uv-k1-k5v3-firmware-custom) by Johan
-Denoyer F4WAT and Armel F4HWN, Apache-2.0 (see `LICENSE` and `NOTICE`).
+Based on the official **KISS TNC** app (v1.1, `App/apps/kisstnc`) of the
+[F4HWN firmware](https://github.com/armel/uv-k1-k5v3-firmware-custom), modified
+to run the KISS TNC over the radio's **K-plug serial port** (the 3.3 V TTL
+programming UART, `APP_SERIAL_KPLUG`, 38400 8N1) instead of the USB-C CDC port.
+With a transparent BLE serial adapter on the K-plug (e.g. Baofeng
+`BF_Writer_DA8C`) the radio becomes a wireless KISS TNC for any client that can
+talk to that adapter.
+
+Original code Copyright 2026 Johan Denoyer F4WAT and Armel F4HWN; K-plug / BLE
+changes Copyright 2026 BG7LNO. Apache-2.0 (see `LICENSE` and `NOTICE`).
 
 ## Status
 
